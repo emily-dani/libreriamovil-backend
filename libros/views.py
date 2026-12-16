@@ -3,6 +3,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, IsAdminUser, AllowAny
+from rest_framework.pagination import PageNumberPagination
 from .models import Libro
 from .serializers import LibroSerializer, RegistroUsuarioSerializer
 from .services import LibroService
@@ -37,7 +38,6 @@ class PerfilUsuarioView(APIView):
         nuevo_email = request.data.get("email", "").strip()
 
         if nuevo_nombre:
-            # Verificar si otro usuario ya tiene ese username
             if User.objects.filter(username=nuevo_nombre).exclude(id=user.id).exists():
                 return Response(
                     {"username": ["Este nombre de usuario ya está en uso."]},
@@ -74,8 +74,10 @@ class LibroListaCrearController(APIView):
 
     def get(self, request):
         libros = Libro.objects.all()
-        serializer = LibroSerializer(libros, many=True)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        paginator = PageNumberPagination()
+        pagina = paginator.paginate_queryset(libros, request)
+        serializer = LibroSerializer(pagina, many=True)
+        return paginator.get_paginated_response(serializer.data)
 
     def post(self, request):
         serializer = LibroSerializer(data=request.data)
