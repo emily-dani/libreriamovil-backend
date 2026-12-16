@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, IsAdminUser, AllowAny
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from .models import Libro
 from .serializers import LibroSerializer, RegistroUsuarioSerializer
 from .services import LibroService
@@ -67,6 +68,8 @@ class PerfilUsuarioView(APIView):
 
 
 class LibroListaCrearController(APIView):
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
     def get_permissions(self):
         if self.request.method == 'GET':
             return [IsAuthenticated()]
@@ -76,20 +79,25 @@ class LibroListaCrearController(APIView):
         libros = Libro.objects.all()
         paginator = PageNumberPagination()
         pagina = paginator.paginate_queryset(libros, request)
-        serializer = LibroSerializer(pagina, many=True)
+        serializer = LibroSerializer(pagina, many=True, context={'request': request})
         return paginator.get_paginated_response(serializer.data)
 
     def post(self, request):
-        serializer = LibroSerializer(data=request.data)
+        serializer = LibroSerializer(data=request.data, context={'request': request})
         if serializer.is_valid():
             datos = serializer.validated_data
             datos['usuario_id'] = str(request.user.id)
             libro = LibroService.crear_libro(datos)
-            return Response(LibroSerializer(libro).data, status=status.HTTP_201_CREATED)
+            return Response(
+                LibroSerializer(libro, context={'request': request}).data,
+                status=status.HTTP_201_CREATED
+            )
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 class LibroDetalleController(APIView):
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
     def get_permissions(self):
         if self.request.method == 'GET':
             return [IsAuthenticated()]
@@ -99,13 +107,13 @@ class LibroDetalleController(APIView):
         libro = Libro.objects.filter(id=libro_id).first()
         if not libro:
             return Response({"error": "Libro no encontrado"}, status=status.HTTP_404_NOT_FOUND)
-        return Response(LibroSerializer(libro).data)
+        return Response(LibroSerializer(libro, context={'request': request}).data)
 
     def put(self, request, libro_id):
         libro = Libro.objects.filter(id=libro_id).first()
         if not libro:
             return Response({"error": "Libro no encontrado"}, status=status.HTTP_404_NOT_FOUND)
-        serializer = LibroSerializer(libro, data=request.data, partial=True)
+        serializer = LibroSerializer(libro, data=request.data, partial=True, context={'request': request})
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)

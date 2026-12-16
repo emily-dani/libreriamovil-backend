@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from .models import Libro
 
+
 class RegistroUsuarioSerializer(serializers.ModelSerializer):
     username = serializers.CharField(
         error_messages={
@@ -35,13 +36,11 @@ class RegistroUsuarioSerializer(serializers.ModelSerializer):
         return nombre_limpio
 
     def validate_password(self, value):
-        # 1. Bloquear contraseñas que sean únicamente números
         if value.isdigit():
             raise serializers.ValidationError(
                 "La contraseña no puede contener solo números."
             )
 
-        # 2. Aplicar los validadores nativos de Django (contraseñas comunes, muy parecidas al usuario)
         try:
             validate_password(value)
         except DjangoValidationError:
@@ -59,16 +58,23 @@ class RegistroUsuarioSerializer(serializers.ModelSerializer):
         )
         return user
 
+
 class LibroSerializer(serializers.ModelSerializer):
+    foto = serializers.ImageField(required=False, allow_null=True)
+
     class Meta:
         model = Libro
-        fields = ['id', 'nombre', 'descripcion', 'categoria', 'ubicacion', 'usuario_id']
+        fields = ['id', 'nombre', 'descripcion', 'categoria', 'ubicacion', 'usuario_id', 'foto']
         read_only_fields = ['usuario_id']
 
-REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
-    ),
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-    'PAGE_SIZE': 5,
-}
+    def validate_foto(self, archivo):
+        if archivo is None:
+            return archivo
+        max_bytes = 8 * 1024 * 1024  # 8 MB
+        if archivo.size > max_bytes:
+            raise serializers.ValidationError("La imagen no puede superar los 8 MB.")
+        tipos_permitidos = ("image/jpeg", "image/jpg", "image/png", "image/webp")
+        content_type = getattr(archivo, "content_type", None)
+        if content_type and content_type not in tipos_permitidos:
+            raise serializers.ValidationError("Solo se aceptan imágenes JPG, PNG o WEBP.")
+        return archivo
